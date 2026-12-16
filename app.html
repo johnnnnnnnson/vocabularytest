@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>新聞單字學習小工具</title>
+<!-- PyScript：讓 Python 可以直接在網頁裡執行 -->
+<link rel="stylesheet" href="https://pyscript.net/releases/2025.10.3/core.css">
+<script type="module" src="https://pyscript.net/releases/2025.10.3/core.js"></script>
+<style>
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: #b7cdb7; color: #142414; font-family: "Microsoft JhengHei", "PingFang TC", "Noto Sans TC", sans-serif; line-height: 1.6; }
+main { max-width: 640px; margin: 0 auto; padding: 32px 16px 48px; }
+h1 { font-size: 1.9rem; line-height: 1.3; margin: 0 0 8px; }
+h2 { font-size: 1.1rem; margin: 0 0 8px; }
+p { margin: 0 0 16px; }
+section section, .card { background: #fff; border-radius: 16px; padding: 24px; margin-top: 16px; }
+label { display: block; font-weight: bold; margin-bottom: 8px; }
+input, textarea { width: 100%; font: inherit; padding: 12px; border: 2px solid #4f674f; border-radius: 10px; background: #fff; color: inherit; }
+textarea { min-height: 130px; margin-top: 8px; }
+button { font: inherit; font-weight: bold; min-height: 48px; padding: 10px 20px; border-radius: 10px; border: 2px solid #4f674f; background: #fff; color: #33472f; cursor: pointer; }
+button.main { background: #4f674f; color: #fff; }
+button:disabled { cursor: default; }
+button.main:disabled { opacity: .55; }
+button:focus-visible, input:focus-visible, textarea:focus-visible, summary:focus-visible { outline: 3px solid #b5432a; outline-offset: 2px; }
+.row { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 16px; }
+.row button { flex: 1 1 180px; }
+details { margin-top: 16px; } summary { cursor: pointer; }
+#message { min-height: 1.6em; margin: 16px 0 0; color: #9a3520; font-weight: bold; }
+#word { font-size: 2.3rem; font-weight: bold; line-height: 1.2; overflow-wrap: anywhere; margin: 8px 0; }
+#meaning { font-size: 1.4rem; }
+.english { font-size: 1.15rem; line-height: 1.75; overflow-wrap: anywhere; }
+.count, .note { font-size: .92rem; color: #40543c; }
+.options { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
+.option { color: #142414; }
+.option.right { background: #4f674f; color: #fff; }
+.option.wrong { background: #f7ddd6; border-color: #b5432a; }
+#feedback { min-height: 1.6em; margin: 16px 0 0; font-weight: bold; }
+#score { font-size: 3.5rem; font-weight: bold; line-height: 1.2; margin: 0; }
+#vocab { overflow-wrap: anywhere; }
+</style>
+</head>
+<body>
+<main>
+
+<!-- 畫面一：貼網址 -->
+<section id="page-start">
+  <h1>新聞單字學習小工具</h1>
+  <p>貼上英文新聞的網址，馬上整理出值得學的單字。</p>
+  <div class="card">
+    <label for="url">新聞網址</label>
+    <input id="url" type="url" placeholder="https://" autocomplete="off">
+    <details>
+      <summary>網址讀不到？改貼文章內容</summary>
+      <textarea id="article" aria-label="英文文章內容"></textarea>
+    </details>
+    <div class="row">
+      <button id="start" class="main" mpy-click="start" disabled>開始學習</button>
+      <button id="example-button" mpy-click="start_example" disabled>用範例文章試試看</button>
+    </div>
+    <p id="message" role="status">工具準備中……</p>
+  </div>
+  <div class="card">
+    <h2>我的生字表</h2>
+    <p id="vocab"></p>
+    <button mpy-click="clear_record">清空紀錄</button>
+  </div>
+  <p class="note" style="margin-top:16px">生字表只存在你的瀏覽器裡。網址會交給 Jina Reader 讀取，單字會交給 MyMemory 查中文。</p>
+</section>
+
+<!-- 畫面二：學單字 -->
+<section id="page-learn" hidden>
+  <div class="card">
+    <p id="learn-count" class="count"></p>
+    <p id="word" lang="en"></p>
+    <p id="meaning"></p>
+    <button mpy-click="speak">聽發音</button>
+    <h2 style="margin-top:24px">新聞裡的例句</h2>
+    <p id="example" class="english" lang="en"></p>
+    <div class="row">
+      <button mpy-click="not_sure" class="main">還不熟，加入生字表</button>
+      <button mpy-click="i_know">已經會了</button>
+    </div>
+  </div>
+</section>
+
+<!-- 畫面三：小測驗 -->
+<section id="page-quiz" hidden>
+  <div class="card">
+    <p id="quiz-count" class="count"></p>
+    <p id="question" class="english" lang="en"></p>
+    <p id="hint"></p>
+    <div class="options">
+      <button id="option0" class="option" mpy-click="check_answer"></button>
+      <button id="option1" class="option" mpy-click="check_answer"></button>
+      <button id="option2" class="option" mpy-click="check_answer"></button>
+      <button id="option3" class="option" mpy-click="check_answer"></button>
+    </div>
+    <p id="feedback" role="status"></p>
+    <div class="row"><button id="next" class="main" mpy-click="next_question" hidden>下一題</button></div>
+  </div>
+</section>
+
+<!-- 畫面四：成績 -->
+<section id="page-end" hidden>
+  <div class="card">
+    <h2>答對題數</h2>
+    <p id="score"></p>
+    <p id="review"></p>
+    <div class="row">
+      <button class="main" mpy-click="go_home">換一篇新聞</button>
+      <button mpy-click="start_quiz">再測一次</button>
+    </div>
+  </div>
+</section>
+
+</main>
+<script type="mpy" src="app.py"></script>
+</body>
+</html>
