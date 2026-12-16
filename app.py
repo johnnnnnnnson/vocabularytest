@@ -3,20 +3,20 @@
 import random
 from pyscript import document, window, fetch
 
-MAX_WORDS = 8      # 每篇文章最多學 8 個單字
+max_words = 8      # 每篇學幾個單字，使用者可以自己選
 MIN_LENGTH = 8     # 8 個字母以上才算長單字
 PUNCT = ".,?!:;\"'()[]"   # 要去掉的標點符號
 
-# 太簡單的長單字，不用學（可以自己增加）
-easy_words = ["business", "children", "employees", "together", "although", "something", "everyone",
+# 太簡單的長單字，不用學。固定不變的資料用 tuple 存
+easy_words = ("business", "children", "employees", "together", "although", "something", "everyone",
               "including", "increased", "yesterday", "national", "president", "question", "remember",
               "thousands", "hundreds", "millions", "different", "important", "everything", "themselves",
               "american", "students", "september", "february", "november", "december", "according",
-              "continue", "followed", "interest", "happened", "possible", "companies", "countries"]
+              "continue", "followed", "interest", "happened", "possible", "companies", "countries")
 
 words = []         # 這篇文章挑出來的單字
 examples = []      # 每個單字在文章裡的例句
-meanings = []      # 每個單字的中文意思
+meanings = {}      # 字典：英文單字 → 中文意思
 number = 0         # 現在看到第幾個
 score = 0          # 答對幾題
 wrong_words = []   # 答錯的單字
@@ -48,7 +48,8 @@ def show_my_vocab():
     if len(my_vocab) == 0:
         show_text("vocab", "還沒有生字。學習時按「還不熟」或答錯，就會自動加進來。")
     else:
-        show_text("vocab", "、".join(my_vocab))
+        # 切片：只顯示最近加入的 10 個字
+        show_text("vocab", f"共 {len(my_vocab)} 個，最近加入：" + "、".join(my_vocab[-10:]))
 
 
 my_vocab = load_list("my_vocab")     # 個人生字表：不熟的字
@@ -74,13 +75,12 @@ def get_sentences(text):
 def pick_words(sentences):
     words.clear()
     examples.clear()
-    meanings.clear()
 
-    # 第一輪：生字表裡的字優先
+    # 第一輪：生字表裡的字優先（巢狀迴圈：外層走句子，內層走單字）
     for s in sentences:
         for w in s.split():
             clean_w = w.strip(PUNCT).lower()
-            if len(words) < MAX_WORDS and clean_w in my_vocab and clean_w not in words:
+            if len(words) < max_words and clean_w in my_vocab and clean_w not in words:
                 words.append(clean_w)
                 examples.append(s)
 
@@ -90,10 +90,12 @@ def pick_words(sentences):
             clean_w = w.strip(PUNCT)
             # islower() 可以跳過人名、地名（開頭是大寫）
             if len(clean_w) >= MIN_LENGTH and clean_w.isalpha() and clean_w.islower():
-                if len(words) < MAX_WORDS and clean_w not in words and clean_w not in known and clean_w not in easy_words:
+                if len(words) < max_words and clean_w not in words and clean_w not in known and clean_w not in easy_words:
                     words.append(clean_w)
                     examples.append(s)
                     break
+
+    print("文章共有", len(sentences), "句，挑出", len(words), "個單字：", words)
 
 
 # ---------- 按「開始學習」 ----------
@@ -123,7 +125,9 @@ async def start_example(event):
 
 
 async def begin(text):
-    global number
+    global number, max_words
+    # 網頁選單拿到的是字串，要用 int() 轉成整數（和 input() 一樣）
+    max_words = int(document.getElementById("amount").value)
     pick_words(get_sentences(text))
     if len(words) < 4:
         show_text("message", "這個網址讀不到足夠的英文內容。請換一篇，或把文章貼到下面的框框。")
@@ -142,16 +146,16 @@ async def show_card():
     show_text("example", examples[number])
     show_text("meaning", "查詢中文中……")
 
-    if len(meanings) <= number:
+    if word not in meanings:
         try:
             # MyMemory 是免費的翻譯服務
             data = await fetch("https://api.mymemory.translated.net/get?langpair=en|zh-TW&q=" + word).json()
             chinese = data["responseData"]["translatedText"]
             # 有些翻譯會夾雜 <b> 之類的網頁標籤，只留最後面的文字
-            meanings.append(chinese.split(">")[-1].strip())
+            meanings[word] = chinese.split(">")[-1].strip()
         except Exception:
-            meanings.append("（查不到中文，請看例句猜猜看）")
-    show_text("meaning", meanings[number])
+            meanings[word] = "（查不到中文，請看例句猜猜看）"
+    show_text("meaning", meanings[word])
 
 
 def speak(event):
@@ -207,7 +211,7 @@ def start_quiz(event):
 def show_question():
     answer = words[number]
     show_text("quiz-count", f"第 {number + 1} 題 / 共 {len(words)} 題")
-    show_text("hint", "提示：" + meanings[number])
+    show_text("hint", "提示：" + meanings[answer])
     show_text("feedback", "")
     document.getElementById("next").hidden = True
 
@@ -263,12 +267,25 @@ def next_question(event):
     if number < len(words):
         show_question()
     else:
-        show_text("score", f"{score} / {len(words)}")
-        if len(wrong_words) == 0:
-            show_text("review", "全部答對，換一篇新聞繼續吧！")
-        else:
-            show_text("review", "要再複習：" + "、".join(wrong_words))
-        show_page("page-end")
+        show_result()
+
+
+# ---------- 第五步：成績和評語 ----------
+def show_result():
+    percent = round(score / len(words) * 100)
+    if percent >= 90:
+        comment = "太棒了，這篇新聞的單字你都掌握了！"
+    elif percent >= 60:
+        comment = "不錯喔，再複習一次就會更熟。"
+    else:
+        comment = "沒關係，答錯的字下次會優先出現。"
+    show_text("score", f"{percent} 分")
+    show_text("comment", f"答對 {score} 題，共 {len(words)} 題。{comment}")
+    if len(wrong_words) == 0:
+        show_text("review", "沒有需要複習的字，換一篇新聞繼續吧！")
+    else:
+        show_text("review", "要再複習：" + "、".join(wrong_words))
+    show_page("page-end")
 
 
 # ---------- 回首頁、清空紀錄 ----------
