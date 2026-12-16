@@ -7,6 +7,13 @@ MAX_WORDS = 8      # 每篇文章最多學 8 個單字
 MIN_LENGTH = 8     # 8 個字母以上才算長單字
 PUNCT = ".,?!:;\"'()[]"   # 要去掉的標點符號
 
+# 太簡單的長單字，不用學（可以自己增加）
+easy_words = ["business", "children", "employees", "together", "although", "something", "everyone",
+              "including", "increased", "yesterday", "national", "president", "question", "remember",
+              "thousands", "hundreds", "millions", "different", "important", "everything", "themselves",
+              "american", "students", "september", "february", "november", "december", "according",
+              "continue", "followed", "interest", "happened", "possible", "companies", "countries"]
+
 words = []         # 這篇文章挑出來的單字
 examples = []      # 每個單字在文章裡的例句
 meanings = []      # 每個單字的中文意思
@@ -83,7 +90,7 @@ def pick_words(sentences):
             clean_w = w.strip(PUNCT)
             # islower() 可以跳過人名、地名（開頭是大寫）
             if len(clean_w) >= MIN_LENGTH and clean_w.isalpha() and clean_w.islower():
-                if len(words) < MAX_WORDS and clean_w not in words and clean_w not in known:
+                if len(words) < MAX_WORDS and clean_w not in words and clean_w not in known and clean_w not in easy_words:
                     words.append(clean_w)
                     examples.append(s)
                     break
@@ -139,7 +146,9 @@ async def show_card():
         try:
             # MyMemory 是免費的翻譯服務
             data = await fetch("https://api.mymemory.translated.net/get?langpair=en|zh-TW&q=" + word).json()
-            meanings.append(data["responseData"]["translatedText"])
+            chinese = data["responseData"]["translatedText"]
+            # 有些翻譯會夾雜 <b> 之類的網頁標籤，只留最後面的文字
+            meanings.append(chinese.split(">")[-1].strip())
         except Exception:
             meanings.append("（查不到中文，請看例句猜猜看）")
     show_text("meaning", meanings[number])
