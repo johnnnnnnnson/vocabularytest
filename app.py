@@ -5,6 +5,7 @@ from pyscript import document, window, fetch
 
 MAX_WORDS = 8      # 每篇文章最多學 8 個單字
 MIN_LENGTH = 8     # 8 個字母以上才算長單字
+PUNCT = ".,?!:;\"'()[]"   # 要去掉的標點符號
 
 words = []         # 這篇文章挑出來的單字
 examples = []      # 每個單字在文章裡的例句
@@ -50,6 +51,8 @@ known = load_list("known")           # 已經會的字，以後不再考
 # ---------- 第一步：把文章切成句子 ----------
 def get_sentences(text):
     sentences = []
+    # 新聞常用彎引號，先換成普通引號，後面才能正確去掉標點
+    text = text.replace("“", '"').replace("”", '"').replace("‘", "'").replace("’", "'")
     for line in text.split("\n"):
         # 新聞網頁有很多選單文字，只留下 12 個單字以上的段落
         if len(line.split()) >= 12:
@@ -69,7 +72,7 @@ def pick_words(sentences):
     # 第一輪：生字表裡的字優先
     for s in sentences:
         for w in s.split():
-            clean_w = w.strip(".,?!:;\"'()“”‘’").lower()
+            clean_w = w.strip(PUNCT).lower()
             if len(words) < MAX_WORDS and clean_w in my_vocab and clean_w not in words:
                 words.append(clean_w)
                 examples.append(s)
@@ -77,7 +80,7 @@ def pick_words(sentences):
     # 第二輪：用長單字補滿，每個句子最多挑一個
     for s in sentences:
         for w in s.split():
-            clean_w = w.strip(".,?!:;\"'()“”‘’")
+            clean_w = w.strip(PUNCT)
             # islower() 可以跳過人名、地名（開頭是大寫）
             if len(clean_w) >= MIN_LENGTH and clean_w.isalpha() and clean_w.islower():
                 if len(words) < MAX_WORDS and clean_w not in words and clean_w not in known:
@@ -202,7 +205,7 @@ def show_question():
     # 把例句裡的單字換成底線
     blank = []
     for w in examples[number].split():
-        clean_w = w.strip(".,?!:;\"'()“”‘’")
+        clean_w = w.strip(PUNCT)
         if clean_w.lower() == answer:
             w = w.replace(clean_w, "______")
         blank.append(w)
